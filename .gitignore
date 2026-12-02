@@ -6,13 +6,12 @@ __pycache__/
 build/
 dist/
 
-# robocze wyniki uruchomień u użytkownika (snapshoty, kopie projektu)
+# dane lokalne: nauczone szablony, kopie robocze projektu, kopie zapasowe. Nigdy nie trafiają do repo.
+/local/
 /work/
 *.snapshot.json
-
-# śmieci Studio Pro, gdyby trafiły do fixtures/
-fixtures/project/deployment/
-fixtures/project/.mendix-cache/
+*.mpr
+*.mxunit
 *.mpr.lock
 *.mpr-wal
 *.mpr-shm

@@ -1,4 +1,4 @@
-"""Testy kontroli spojnosci w Pythonie (zamiennik `mx check` tam, gdzie mx.exe jest zablokowany)."""
+"""Testy kontroli spojnosci plikow projektu (mxgen/integrity.py)."""
 from __future__ import annotations
 
 import sqlite3
@@ -9,11 +9,6 @@ import pytest
 from mxgen import integrity
 from mxgen.checker import CheckResult, PyChecker, new_issue_lines
 from tests import synthetic
-
-
-@pytest.fixture
-def project(tmp_path):
-    return synthetic.build_project(tmp_path / "proj")
 
 
 def codes(mpr) -> list[str]:
@@ -39,8 +34,7 @@ def rewrite_unit(project, name, mutate, fix_hash=True):
 def test_clean_project_has_no_issues_and_is_not_modified(project):
     before = synthetic.tree_digest(project["mpr"].parent)
     assert integrity.check_project(project["mpr"]) == []
-    result = PyChecker().check(project["mpr"])
-    assert result.returncode == 0 and result.error_count() == 0
+    assert PyChecker().check(project["mpr"]).ok
     assert synthetic.tree_digest(project["mpr"].parent) == before
 
 
@@ -135,13 +129,12 @@ def test_unreadable_mpr_is_one_clear_issue(tmp_path):
     assert codes(bogus) == ["MXG001"]
 
 
-def test_pychecker_output_has_same_shape_as_mx_check(project):
+def test_pychecker_reports_one_line_per_problem(project):
     synthetic.unit_path(project["mpr"].parent, project["units"]["REF_Empty"]).unlink()
     result = PyChecker().check(project["mpr"])
-    assert result.returncode == 1 and result.error_count() == 1
-    assert result.codes("MXG") == ["MXG003"]
-    assert result.lines_with_codes()[0].startswith('[error] [MXG003] "')
-    assert str(project["mpr"].parent) not in result.stdout + " ".join(result.args)
+    assert not result.ok and result.codes() == ["MXG003"]
+    assert result.lines[0].startswith('[error] [MXG003] "')
+    assert str(project["mpr"].parent) not in result.lines[0]
 
 
 def test_new_issue_lines_ignores_problems_present_before(project):
@@ -155,8 +148,7 @@ def test_new_issue_lines_ignores_problems_present_before(project):
 
 
 def test_new_issue_lines_respects_multiplicity():
-    line = '[error] [CE0001] "x" at Microflow \'A\''
-    one = CheckResult(1, stdout=line + "\n")
-    two = CheckResult(1, stdout=line + "\n" + line + "\n")
+    line = '[error] [MXG004] "x" at Unit A'
+    one, two = CheckResult([line]), CheckResult([line, line])
     assert new_issue_lines(one, two) == [line]
     assert new_issue_lines(two, one) == []

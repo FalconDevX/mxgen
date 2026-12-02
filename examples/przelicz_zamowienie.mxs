@@ -1,0 +1,15 @@
+microflow Sales.ACT_PrzeliczZamowienie
+  param Zamowienie: Sales.Order
+  returns Decimal
+
+  retrieve Linie: list of Sales.OrderLine by association $Zamowienie/Sales.OrderLine_Order
+  if $Linie = empty
+    log warning Sales 'Brak linii dla zamówienia'
+    return 0
+  var Suma: Decimal = 0
+  loop Linia in $Linie
+    set Suma = $Suma + $Linia/Kwota
+  change $Zamowienie
+    Suma = $Suma
+  commit $Zamowienie
+  return $Suma

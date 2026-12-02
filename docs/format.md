@@ -1,17 +1,18 @@
 # Format projektu Mendix (MPR v2): stan wiedzy
 
-> **Status: HIPOTEZY, niepotwierdzone na naszym projekcie.**
-> Wszystko poniżej pochodzi z publicznych źródeł, a nie z projektu zapisanego przez
-> Studio Pro 10.24. Żaden kod zapisujący nie może się na tym opierać, dopóki kolumna
-> „Nasz projekt 10.24” nie zmieni się na ✅. Zmienia ją wynik `verify_stage0.py`
-> (`fixtures/explore_output.txt`) i eksperymenty z `docs/etap0.md`.
+> **Status: wiedza ze źródeł publicznych, niepotwierdzona na projekcie 10.24.**
+> Wszystko poniżej pochodzi z kodu mxcli i z projektów Mendix 11.x, a nie z projektu zapisanego przez
+> Studio Pro 10.24. Danych z projektu docelowego nie wolno wysyłać do repo, więc kolumny „U nas” nikt
+> tutaj nie uzupełni. **Kod zapisujący nie przyjmuje tych ustaleń na wiarę**: przed każdym zapisem
+> sprawdza je na projekcie, na którym pracuje (`python -m mxgen doctor`, bramki w `mxgen/apply.py`),
+> a kształt microflowa bierze z wzorców z tego projektu (`python -m mxgen learn`, [`wzorce.md`](wzorce.md)).
 
 Źródła i oznaczenia:
 
 - **[SRC]** przeczytane w kodzie [mxcli](https://github.com/mendixlabs/mxcli) (Go, commit `4097228b`) – ścieżki plików podane przy ustaleniach.
 - **[FIX]** zmierzone na projektach testowych dołączonych do repo mxcli (Mendix **11.6–11.14**, jeden projekt v1 w 9.24). **Żaden nie jest w wersji 10.24.**
 - **[DOC]** dokumentacja Mendixa ([mx command-line tool](https://docs.mendix.com/refguide/mx-command-line-tool/)).
-- ⏳ = do potwierdzenia u nas, ✅ = potwierdzone na `fixtures/project/`, ❌ = obalone.
+- ⏳ = niepotwierdzone na 10.24 (sprawdza to u Ciebie `doctor` albo `learn`), ❌ = obalone.
 
 Kodu mxcli nie kopiujemy; służy tylko do sprawdzania własnych ustaleń.
 
@@ -113,7 +114,8 @@ albo `int` (etap 2 i szablony z etapu 4).
 
 ## 6. Kształt microflowa (zmierzony na 11.13 – nie 10.24!)
 
-To jest mapa orientacyjna do etapów 3–4. **Szablony bierzemy wyłącznie z `fixtures/project/`.**
+To jest mapa orientacyjna. **Szablony powstają wyłącznie z wzorców `REF_...` w projekcie użytkownika**
+(`learn`); nazwy pól z tej sekcji są w kodzie tylko podpowiedzią, gdzie szukać wartości znanej z wzorca.
 
 Najwyższy poziom `Microflows$Microflow` **[FIX]**: `$ID`, `$Type`, `AllowConcurrentExecution`,
 `AllowedModuleRoles` (`[1]`), `ApplyEntityAccess`, `ConcurrencyErrorMicroflow`,
@@ -160,19 +162,19 @@ w 11.13 – ale to wniosek, nie pomiar. ⏳
 ## 7. `mx.exe` (zablokowany przez AppLocker – tylko informacyjnie)
 
 W środowisku docelowym `mx.exe` nie startuje, więc **nic w mxgen od niego nie zależy**. Kontrolę
-projektu robi `mxgen/integrity.py` (sekcja 10). Poniższe zostaje jako opis opcjonalnego `MxChecker`,
-gdyby `mx.exe` kiedyś został dopuszczony.
+projektu robi `mxgen/integrity.py` (sekcja 10). Poniższe zostaje wyłącznie jako notatka, gdyby `mx.exe`
+kiedyś został dopuszczony; w kodzie nie ma już niczego, co by go uruchamiało.
 
 | Ustalenie | Źródło | U nas |
 |---|---|---|
-| `mx.exe` leży obok `studiopro.exe`: `C:\Program Files\Mendix\<wersja>\modeler\mx.exe` | DOC | ⏳ `mx_outputs/mx_help.txt` |
+| `mx.exe` leży obok `studiopro.exe`: `C:\Program Files\Mendix\<wersja>\modeler\mx.exe` | DOC | ⏳ |
 | Składnia: `mx check [OPTIONS] INPUT [suppress-warnings.json]`; opcje `-w`, `-d`, `-p` (ostrzeżenia, deprecations, wydajność) | DOC | ⏳ |
-| Kod wyjścia to maska bitowa: 1 błędy, 2 ostrzeżenia, 4 deprecations, 8 wydajność | DOC | ⏳ `stage0_baseline.json` |
+| Kod wyjścia to maska bitowa: 1 błędy, 2 ostrzeżenia, 4 deprecations, 8 wydajność | DOC | ⏳ |
 | Linia błędu: `[error] [CE0117] "Error(s) in expression." at Microflow 'ACT_X'` | SRC `cmd/mxcli/docker/check.go:346-368` | ⏳ |
 | Podsumowanie: `The app contains: N errors.`; przy błędzie wczytania projektu tej linii nie ma, a kod wyjścia to 1 | SRC | ⏳ |
 | **`mx check` dopisuje do projektu `theme-cache/` i `deployment/sass/`** – uruchamiać tylko na kopii | SRC `check_copy.go:19-25` | ⏳ (robimy tak zawsze) |
 | **`mx check` jest łagodniejszy niż Studio Pro**: toleruje brakujące i nadmiarowe właściwości. Czysty wynik nie dowodzi, że Studio Pro otworzy projekt | SRC | ręczne otwarcie w etapach 2–4 zostaje obowiązkowe |
-| `mx dump-mpr [--module-names M] app.mpr` wypisuje model jako JSON | DOC | ⏳ `mx_outputs/dump_mpr_MxGenTest.json` |
+| `mx dump-mpr [--module-names M] app.mpr` wypisuje model jako JSON | DOC | ⏳ |
 | `mx update-widgets` konwertuje projekt v2 do v1 – nie używać | SRC | – |
 | Czy `mx.exe` startuje pod AppLockerem | użytkownik, 2026-12-02 | ❌ nie startuje |
 
@@ -191,13 +193,13 @@ liter) oraz pliki SQLite `-wal`, `-shm`, `-journal`.
 
 | Założenie z planu | Stan |
 |---|---|
-| Plik jednostki leży w `mprcontents/xx/yy/<guid>.mxunit` | zgodne ze źródłami (sekcja 2), ⏳ u nas |
-| Tabela `Unit` ma hash zawartości do przeliczenia | zgodne: `base64(sha256(plik))` (sekcja 4), ⏳ u nas |
-| Tablice BSON zaczynają się liczbą-znacznikiem | zgodne: znacznik typu listy 1/2/3 (sekcja 5), ⏳ u nas |
-| GUID-y to binarne pola BSON o określonym subtype | zgodne: subtype 0, układ .NET (sekcja 3), ⏳ u nas |
+| Plik jednostki leży w `mprcontents/xx/yy/<guid>.mxunit` | zgodne ze źródłami (sekcja 2); u Ciebie sprawdza `doctor` |
+| Tabela `Unit` ma hash zawartości do przeliczenia | zgodne: `base64(sha256(plik))` (sekcja 4); u Ciebie sprawdza `doctor` |
+| Tablice BSON zaczynają się liczbą-znacznikiem | zgodne: znacznik typu listy 1/2/3 (sekcja 5); u Ciebie sprawdza `learn` |
+| GUID-y to binarne pola BSON o określonym subtype | zgodne: subtype 0, układ .NET (sekcja 3); u Ciebie sprawdza `doctor` |
 | `mx.exe check` działa pod AppLockerem i zwraca kody CE | ❌ `mx.exe` zablokowany; zastąpiony kontrolą w Pythonie (sekcja 10) |
-| Studio Pro zostawia plik blokady | zgodne: `.mpr.lock` (sekcja 8), ⏳ u nas |
-| Studio Pro wykryje nową jednostkę po ponownym otwarciu | mxcli tak właśnie działa (plus `_Transaction`), dowód w etapie 3 |
+| Studio Pro zostawia plik blokady | zgodne: `.mpr.lock` (sekcja 8); ⏳ do sprawdzenia u Ciebie |
+| Studio Pro wykryje nową jednostkę po ponownym otwarciu | mxcli tak właśnie działa (plus `_Transaction`); dowodem będzie `clone` otwarty w Studio Pro |
 
 Dodatkowe rzeczy, których plan nie przewidywał, a które wyszły w rozpoznaniu:
 
@@ -228,10 +230,25 @@ błędy, które może wprowadzić nasz zapis. Nie zna reguł modelu Mendixa (bł
 
 Pomiar naszym kodem na prawdziwych projektach z repo mxcli (Mendix 11.x): `PedApp` (369 jednostek) i
 `TestApp` (22) – **0 problemów**; `minimal` – 67× `MXG004` (w tym projekcie hashe stron faktycznie są
-nieaktualne). Na naszym projekcie 10.24: ⏳ `fixtures/integrity_baseline.json`.
+nieaktualne). Na projekcie 10.24: ⏳, pokaże to `python -m mxgen doctor`.
 
 Zasada użycia: kontrola przed zmianą daje stan bazowy, kontrola po zmianie nie może dodać żadnej nowej
 linii (`mxgen.checker.new_issue_lines`). Reguła dająca fałszywy alarm na danym projekcie niczego więc nie blokuje.
 
-Planowane rozszerzenie (etap 4): kontrola kształtu – każdy wygenerowany obiekt ma te same klucze i typy
-wartości co wzorzec tego samego `$Type` z `fixtures/`.
+Kontrola kształtu (`mxgen.build.shape_problems`): każdy wygenerowany obiekt ma dokładnie te same klucze
+i typy wartości co nauczony wzorzec tego samego `$Type`. Uruchamiana przy każdym `build`.
+
+## 11. Co narzędzie sprawdza samo na projekcie użytkownika
+
+| Hipoteza | Gdzie sprawdzana | Skutek, gdy nie trzyma |
+|---|---|---|
+| tabele `Unit`, `_MetaData`, `_Transaction`; kolumny `Unit` dokładnie jak w sekcji 1 | `mprio.Project` | odmowa odczytu (`FormatError`) |
+| ścieżka pliku jednostki, `ContentsHash = base64(sha256)` | `apply.model_row` na istniejącym microflowie, `doctor` | odmowa zapisu |
+| `$ID` dokumentu == `UnitID`, BSON odtwarzalny bajt w bajt | `apply.model_row`; `doctor` dla wszystkich jednostek | odmowa zapisu |
+| wartości `TreeConflict`, `ContentsConflicts`, `ContainmentName` nowego wiersza | kopiowane z wiersza istniejącego microflowa | – (nie są zgadywane) |
+| kształt microflowa i jego elementów | `learn` + samokontrola „odtworzony 1:1” | polecenie niedostępne albo ostrzeżenie |
+| wersja Mendixa szablonów == wersja projektu | `validate` | odmowa |
+| projekt nie jest otwarty | plik blokady, pliki robocze SQLite, proces Studio Pro | odmowa zapisu |
+
+Czego nie da się sprawdzić z plików: czy Studio Pro 10.24 otworzy projekt z dopisaną jednostką bez
+zastrzeżeń. Dowodem jest dopiero otwarcie kopii po `clone` albo `build`.

@@ -6,7 +6,7 @@ kopia jest otwierana przez SQLite, wiec oryginal nie jest nawet dotykany przez
 silnik bazy. Pliki .mxunit sa otwierane wylacznie w trybie 'rb'.
 
 Uzycie:
-    python explore.py Projekt.mpr -o fixtures/explore_output.txt
+    python explore.py Projekt.mpr -o raport.txt
     python explore.py Projekt.mpr --dump REF_Empty --dump REF_Loop
     python explore.py snapshot Projekt.mpr -o przed.json
     python explore.py diff przed.json po.json

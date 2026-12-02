@@ -13,17 +13,16 @@ Projekt jest tylko czytany; plik .mpr otwieramy z kopii w katalogu tymczasowym.
 """
 from __future__ import annotations
 
-import base64
 import collections
-import hashlib
 import shutil
 import sqlite3
 import tempfile
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
 import bson
+
+from mxgen.mprio import contents_hash, guid_text, unit_file
 
 CODES = {
     "MXG001": "nie da sie odczytac rejestru jednostek z pliku .mpr",
@@ -53,19 +52,6 @@ class Issue:
         """Linia w tym samym ksztalcie co wyjscie `mx check`, zeby dalo sie je porownywac tak samo."""
         text = CODES[self.code] + (f": {self.detail}" if self.detail else "")
         return f"[error] [{self.code}] \"{text}\" at Unit '{self.unit}'"
-
-
-def guid_text(blob: bytes) -> str:
-    return str(uuid.UUID(bytes_le=bytes(blob)))
-
-
-def unit_file(mpr: Path, unit_id: bytes) -> Path:
-    g = guid_text(unit_id)
-    return mpr.parent / "mprcontents" / g[0:2] / g[2:4] / f"{g}.mxunit"
-
-
-def contents_hash(data: bytes) -> str:
-    return base64.b64encode(hashlib.sha256(data).digest()).decode("ascii")
 
 
 def _read_unit_rows(mpr: Path) -> list[tuple]:

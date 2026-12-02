@@ -37,7 +37,7 @@ def test_report_confirms_hypotheses_on_synthetic_project(project, tmp_path, caps
     assert "WYNIK H1: POTWIERDZONA" in text
     assert "xx/yy = znaki 1-2 i 3-4 tekstu GUID" in text
     assert "WYNIK H2 (ContentsHash): POTWIERDZONA: sha256 / base64" in text
-    assert "identyczne 5, rozne 0" in text
+    assert "identyczne 28, rozne 0" in text
     assert "$ID == UnitID bajt w bajt" in text
     assert "int32 3" in text
     assert "binary subtype 0 len 16" in text
@@ -67,7 +67,7 @@ def test_dump_option_prints_named_unit_as_json(project, tmp_path, capsys):
     doc = json.loads(body)
     assert doc["Name"] == "REF_Loop"
     assert doc["$ID"]["subtype"] == 0 and len(doc["$ID"]["$binary"]) == 32
-    assert doc["Big"] == {"$int64": 1}
+    assert doc["Flows"][1]["OriginConnectionIndex"] == {"$int64": 1}
     assert doc["Flows"][0] == 3
 
 

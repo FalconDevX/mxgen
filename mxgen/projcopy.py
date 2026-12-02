@@ -22,7 +22,7 @@ class ProjectBusyError(RuntimeError):
 def lock_files(mpr: Path) -> list[Path]:
     """Plik blokady Studio Pro: `<projekt>.mpr.lock` obok .mpr (wielkosc liter bywa rozna).
 
-    Hipoteza z kodu mxcli, do potwierdzenia w etapie 0. Po awarii Studio Pro plik moze zostac.
+    Hipoteza z kodu mxcli (niepotwierdzona na 10.24). Po awarii Studio Pro plik moze zostac.
     """
     wanted = (mpr.name + ".lock").lower()
     try:
@@ -85,27 +85,8 @@ def copy_model(mpr: Path, dest_dir: Path) -> Path:
 
 
 def copy_project(mpr: Path, dest_dir: Path) -> Path:
-    """Kopiuje caly katalog projektu poza SKIP_DIRS (np. dla `mx check` na kopii)."""
+    """Kopiuje caly katalog projektu poza SKIP_DIRS, zeby kopie dalo sie otworzyc w Studio Pro."""
     _require_empty(dest_dir)
     shutil.copytree(mpr.parent, dest_dir, dirs_exist_ok=True,
                     ignore=lambda _dir, names: [n for n in names if n in SKIP_DIRS])
-    return dest_dir / mpr.name
-
-
-def sync_fixture(mpr: Path, dest_dir: Path) -> Path:
-    """Zastepuje `dest_dir` swieza kopia modelu (.mpr + mprcontents/). Zwraca nowy .mpr.
-
-    Kopia powstaje najpierw obok (`<dest>.new`), stary katalog znika dopiero po udanej kopii.
-    """
-    mpr, dest_dir = mpr.resolve(), dest_dir.resolve()
-    src = mpr.parent
-    if dest_dir == src or dest_dir in src.parents or src in dest_dir.parents:
-        raise ValueError(f"katalog docelowy {dest_dir} pokrywa sie z projektem zrodlowym {src}")
-    staging = dest_dir.with_name(dest_dir.name + ".new")
-    if staging.exists():
-        shutil.rmtree(staging)
-    copy_model(mpr, staging)
-    if dest_dir.exists():
-        shutil.rmtree(dest_dir)
-    staging.rename(dest_dir)
     return dest_dir / mpr.name
