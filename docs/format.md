@@ -61,6 +61,11 @@ Przykład **[FIX]**: blob `fadf10bfff6188428a63d53ae4522615` → `mprcontents/bf
 
 Źródło: SRC `modelsdk/mpr/contents_hash.go:66-69`, FIX 369/369 plików. Nasz projekt: ⏳ sekcja 6 raportu („WYNIK H1”).
 
+W `mprcontents/` leży też plik **`mprname`** (bez rozszerzenia): sama nazwa pliku `.mpr` jako tekst,
+bez znaku końca linii, np. `PedApp.mpr`. Nie jest jednostką i nie ma wiersza w `Unit`.
+Zmierzone naszym `explore.py` na trzech projektach z repo mxcli (11.6–11.14). ⏳ u nas.
+Wniosek praktyczny: kopia projektu musi zachować nazwę pliku `.mpr` (i robi to – `projcopy`).
+
 ## 3. GUID-y i odwołania
 
 | Ustalenie | Źródło | Nasz projekt 10.24 |

@@ -78,11 +78,15 @@ Zapisz wszystko (Ctrl+S), sprawdź, że Studio Pro nie pokazuje błędów, zrób
 `explore.py snapshot` zapisuje stan tabel `.mpr` i listę plików projektu; niczego nie zmienia.
 Pliki robocze trzymaj w `work/` (jest w `.gitignore`), a same wyniki diff zapisz do `fixtures/experiments/`.
 
+Polecenia poniżej są w składni **cmd** (domyślnej w „Miniforge Prompt”), uruchamiane z katalogu repo:
+
 ```
 set P=C:\sciezka\do\MxGenTest\MxGenTest.mpr
 mkdir work
-mkdir fixtures\experiments
 ```
+
+W PowerShellu zamiast tego: `$P = "C:\sciezka\do\MxGenTest\MxGenTest.mpr"` i dalej `$P` w miejscu `%P%`.
+Katalog `fixtures\experiments` już jest w repo.
 
 **A. Co zmienia edycja microflowa (hash).** Studio Pro zamknięte:
 

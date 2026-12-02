@@ -46,6 +46,8 @@ def test_report_confirms_hypotheses_on_synthetic_project(project, tmp_path, caps
     assert "korzenie (ContainerID == wlasny UnitID albo spoza tabeli): 1" in text
     assert "plik blokady Synth.mpr.lock: brak" in text
     assert "tabela _Transaction: 1 wierszy" in text
+    assert "inne pliki w mprcontents/ (nie .mxunit, nie sa jednostkami): 1" in text
+    assert "mprcontents/mprname" in text and "b'Synth.mpr'" in text
 
 
 def test_report_never_modifies_the_project(project, tmp_path, capsys):
@@ -83,7 +85,7 @@ def test_report_flags_wrong_hash_and_orphan_file(project, tmp_path, capsys):
     _, text = run_report(project["mpr"], tmp_path)
     capsys.readouterr()
     assert "WYNIK H1: NIEJEDNOZNACZNA" in text
-    assert "plikow bez wiersza w Unit: 1" in text
+    assert "plikow .mxunit bez wiersza w Unit: 1" in text
     assert "WYNIK H2 (ContentsHash): NIEPOTWIERDZONA" in text
     assert "bez dopasowania: 1" in text
 
@@ -162,3 +164,15 @@ def test_diff_of_identical_snapshots_reports_no_changes(project, tmp_path, capsy
     explore.main(["diff", str(a), str(a)])
     text = capsys.readouterr().out
     assert text.count("(bez zmian)") == 4  # pliki, _MetaData, _Transaction, Unit
+
+
+def test_diff_skips_tables_when_mpr_could_not_be_read(project, tmp_path, capsys):
+    a = tmp_path / "a.json"
+    explore.main(["snapshot", str(project["mpr"]), "-o", str(a)])
+    snap = json.loads(a.read_text(encoding="utf-8"))
+    locked = dict(snap, tables={}, mpr_read_error="PermissionError: locked")
+    capsys.readouterr()
+    lines = explore.diff_snapshots(snap, locked)
+    assert any("BLAD ODCZYTU .mpr" in ln for ln in lines)
+    assert any("tabele == pominiete" in ln for ln in lines)
+    assert not any(ln.startswith("  - {") for ln in lines)

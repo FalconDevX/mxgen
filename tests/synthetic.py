@@ -103,6 +103,8 @@ def build_project(root: Path, name: str = "Synth.mpr", microflows=("REF_Empty", 
                     (uid, container, containment, content_hash(data)))
     con.commit()
     con.close()
+    # Prawdziwe projekty v2 maja tez plik mprcontents/mprname z nazwa pliku .mpr.
+    (root / "mprcontents" / "mprname").write_bytes(name.encode("utf-8"))
     return {"mpr": mpr, "units": ids}
 
 

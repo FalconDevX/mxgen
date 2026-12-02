@@ -213,9 +213,12 @@ def match_unit_files(units: list[dict], files: list[Path], contents_root: Path):
             dir_rule["inna regula (patrz przyklady)"] += 1
             odd.append(f"{f.relative_to(contents_root).as_posix()}  <- guid {s}")
     known = set(found.values())
-    orphans = [f for f in files if f not in known]
-    return found, {"name_rule": name_rule, "dir_rule": dir_rule,
-                   "missing": missing, "odd": odd, "orphans": orphans}
+    # Sierota = plik .mxunit bez wiersza w Unit. Inne pliki (np. mprcontents/mprname
+    # z nazwa pliku .mpr) nie sa jednostkami i nie podwazaja reguly sciezek.
+    orphans = [f for f in files if f not in known and f.suffix.lower() == ".mxunit"]
+    other = [f for f in files if f.suffix.lower() != ".mxunit"]
+    return found, {"name_rule": name_rule, "dir_rule": dir_rule, "missing": missing,
+                   "odd": odd, "orphans": orphans, "other": other}
 
 
 def hash_forms(data: bytes):
@@ -439,14 +442,19 @@ def cmd_report(mpr: Path, out_path: Path | None, dump_names: list[str], max_unit
     r.h("6. HIPOTEZA H1: plik jednostki = mprcontents/xx/yy/<guid>.mxunit")
     found, h1 = match_unit_files(units, files, contents_root)
     r.p(f"jednostek z plikiem: {len(found)}/{len(units)}; bez pliku: {len(h1['missing'])}; "
-        f"plikow bez wiersza w Unit: {len(h1['orphans'])}")
+        f"plikow .mxunit bez wiersza w Unit: {len(h1['orphans'])}")
+    if h1["other"]:
+        r.p(f"inne pliki w mprcontents/ (nie .mxunit, nie sa jednostkami): {len(h1['other'])}")
+        for f in h1["other"][:10]:
+            r.p(f"    {f.relative_to(project_dir).as_posix()}  ({f.stat().st_size} B)  "
+                f"tresc: {f.read_bytes()[:80]!r}")
     r.p("regula nazwy pliku:")
     r.counter(h1["name_rule"])
     r.p("regula katalogow xx/yy:")
     r.counter(h1["dir_rule"])
     for label, items in (("jednostki bez pliku", h1["missing"]),
                          ("sciezki niepasujace do reguly", h1["odd"]),
-                         ("pliki bez wiersza w Unit",
+                         ("pliki .mxunit bez wiersza w Unit",
                           [f.relative_to(project_dir).as_posix() for f in h1["orphans"]])):
         if items:
             r.p(f"{label} (pierwsze 10 z {len(items)}):")
@@ -687,6 +695,9 @@ def diff_snapshots(a: dict, b: dict) -> list[str]:
                 out.append(f"  ~ {rel}  (tylko mtime)")
     if len(out) == n:
         out.append("  (bez zmian)")
+    if "mpr_read_error" in a or "mpr_read_error" in b:
+        out += ["", "== tabele == pominiete: pliku .mpr nie dalo sie odczytac po jednej ze stron"]
+        return out
     for t in sorted(set(a["tables"]) | set(b["tables"])):
         out += ["", f"== tabela {t} =="]
         n = len(out)
