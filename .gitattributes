@@ -1,0 +1,9 @@
+# Tekst zawsze z LF, niezależnie od systemu.
+* text=auto eol=lf
+
+# Pliki modelu Mendix są binarne: żadnej konwersji końców linii, żadnych diffów tekstowych.
+# Testy porównują je bajt w bajt.
+*.mpr     binary
+*.mxunit  binary
+*.mpr.bak binary
+fixtures/project/** -text

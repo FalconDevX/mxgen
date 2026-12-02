@@ -1,0 +1,9 @@
+# Miniforge:  conda env create -f environment.yml  &&  conda activate mxgen
+name: mxgen
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pymongo      # moduł bson
+  - lark         # parser DSL (etap 5)
+  - pytest

@@ -1,0 +1,13 @@
+[project]
+name = "mxgen"
+version = "0.0.1"
+description = "Generator microflowów Mendix (MPR v2) w czystym Pythonie"
+requires-python = ">=3.10"
+dependencies = ["pymongo", "lark"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "mendix: test wymaga Studio Pro / mx.exe (uruchamiany tylko na komputerze z Mendixem)",
+]
