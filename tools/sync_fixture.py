@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Kopiuje model projektu testowego (.mpr + mprcontents/) do fixtures/project/.
+r"""Kopiuje model projektu testowego (.mpr + mprcontents/) do fixtures/project/.
 
     python tools/sync_fixture.py C:\sciezka\MxGenTest\MxGenTest.mpr
 
