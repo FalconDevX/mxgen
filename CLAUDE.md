@@ -7,13 +7,14 @@ Nie zaczynaj kolejnego etapu, dopóki poprzedni nie spełnia kryterium.
 ## Środowisko
 
 - Docelowo Windows + Python z Miniforge. AppLocker blokuje obce `.exe`: żadnego mxcli ani innych
-  binarek. Dozwolony jest tylko Python i `mx.exe` z instalacji Studio Pro.
+  binarek. **`mx.exe` też jest zablokowany**, więc nic nie może od niego zależeć. Działa tylko
+  Python i samo Studio Pro (obsługiwane ręcznie przez użytkownika).
 - Mendix Studio Pro **10.24**, projekt w formacie **MPR v2** (`.mpr` = SQLite z rejestrem jednostek,
   `mprcontents/` = pliki `.mxunit` w BSON).
 - Zależności wyłącznie z conda-forge: `pymongo` (moduł `bson`), `lark`, `pytest`. Nie dodawaj innych
   bez pytania.
-- Claude Code **nie ma** Studio Pro ani `mx.exe`. Użytkownik uruchamia `verify_stageN.py` u siebie
-  i przynosi wyniki do `fixtures/`.
+- Claude Code **nie ma** Studio Pro. Użytkownik uruchamia `verify_stageN.py` u siebie, otwiera wynik
+  w Studio Pro i przynosi wyniki (logi, zrzuty panelu Errors) do `fixtures/`.
 
 ## Polecenia
 
@@ -26,16 +27,18 @@ python verify_stage0.py <projekt.mpr> --skip-mx
 ## Zasady
 
 1. **Źródłem prawdy o formacie jest `fixtures/project/`** (kopia projektu zapisanego przez Studio Pro 10.24)
-   oraz `fixtures/mx_outputs/`. `docs/format.md` rozróżnia ustalenia potwierdzone (✅) od hipotez (⏳);
+   oraz wyniki w `fixtures/`. `docs/format.md` rozróżnia ustalenia potwierdzone (✅) od hipotez (⏳);
    kod zapisujący wolno opierać tylko na potwierdzonych.
 2. **Nie zgaduj struktury BSON.** Każde pole bierz z prawdziwego microflowa z fixtures (szablony, etap 4).
    `tests/synthetic.py` służy wyłącznie do testowania mechaniki skryptów, nie jako wiedza o formacie.
-3. **Oryginał jest nietykalny.** Każda zmiana najpierw na kopii, `mx check` przed i po, kopia zapasowa,
-   dopiero potem zapis. Każdy test zapisu kończy się porównaniem oryginału bajt w bajt
+3. **Oryginał jest nietykalny.** Każda zmiana najpierw na kopii, kontrola spójności przed i po, kopia
+   zapasowa, dopiero potem zapis. Każdy test zapisu kończy się porównaniem oryginału bajt w bajt
    (`mxgen.projcopy.digest`).
-4. `mx check` zawsze przez interfejs `Checker` (`mxgen/checker.py`): `RecordedChecker` w testach,
-   `MxChecker` tylko u użytkownika. `mx check` brudzi katalog projektu, więc tylko na kopii.
-   Czysty `mx check` nie dowodzi, że Studio Pro otworzy projekt.
+4. Kontrola projektu zawsze przez interfejs `Checker` (`mxgen/checker.py`). Podstawowy jest `PyChecker`
+   (`mxgen/integrity.py`, czysty Python). Liczą się tylko **nowe** problemy względem stanu bazowego
+   (`new_issue_lines`). `MxChecker` jest opcjonalny i nie wolno na nim polegać.
+   `PyChecker` nie zna reguł modelu Mendixa: każdą nową klasę błędu, którą pokaże Studio Pro,
+   a którą da się wykryć z plików, dopisujemy jako regułę `MXG…` z testem.
 5. Testy wymagające Mendixa oznaczaj `@pytest.mark.mendix`. Testy piszemy razem z kodem.
 6. W pierwszej wersji tylko dodajemy nowe jednostki; istniejących nie modyfikujemy.
 7. Repo jest publiczne. Do repo nie trafia nic z projektu firmowego ani ścieżki lokalne użytkownika
@@ -53,5 +56,5 @@ python verify_stage0.py <projekt.mpr> --skip-mx
 
 - Etap 0: narzędzia i dokumentacja gotowe; **czeka na dane od użytkownika** (`docs/etap0.md`).
   Po ich dostarczeniu: przejść `docs/format.md` i zamienić każde ⏳ na ✅ albo ❌ na podstawie
-  `fixtures/explore_output.txt`, `fixtures/experiments/` i `fixtures/mx_outputs/`.
+  `fixtures/explore_output.txt`, `fixtures/experiments/` i `fixtures/integrity_baseline.json`.
 - Etapy 1–8: nierozpoczęte.

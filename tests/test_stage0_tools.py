@@ -208,14 +208,38 @@ def test_verify_stage0_reports_blocked_mx(project, tmp_path, capsys):
     code = verify_stage0.main([str(project["mpr"])], fixtures=fixtures,
                               checker=MxChecker(command=[str(tmp_path / "blocked-mx.exe")]))
     out = capsys.readouterr().out
-    assert code == 1
-    assert "[BLAD ] uruchomienie mx.exe" in out
+    # Zablokowany mx.exe (AppLocker) to stan oczekiwany, nie blad: etap 0 przechodzi bez niego.
+    assert code == 0, out
+    assert "[INFO ] mx.exe zablokowany" in out
+    assert "BLAD " not in out
     assert not (fixtures / "mx_outputs" / "stage0_baseline.json").exists()
+    assert "[OK   ] kontrola spojnosci (Python)" in out
+    assert CheckResult.load(fixtures / "integrity_baseline.json").returncode == 0
+    assert (fixtures / "project" / "MxGenTest.mpr").exists()
 
 
-def test_verify_stage0_skip_mx_is_only_a_warning(project, tmp_path, capsys):
+def test_verify_stage0_passes_without_any_mx(project, tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("MX_EXE", raising=False)
+    monkeypatch.setattr(verify_stage0, "find_mx_exe", lambda: None)
+    code, _ = run_verify(project, tmp_path, checker=False)
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "[INFO ] mx.exe - nie znaleziono" in out
+
+
+def test_verify_stage0_skip_mx_is_only_information(project, tmp_path, capsys):
     code, fixtures = run_verify(project, tmp_path, "--skip-mx")
     out = capsys.readouterr().out
     assert code == 0
-    assert "[UWAGA] mx check" in out
+    assert "[INFO ] mx check - pominiety" in out
+    assert "UWAGA" not in out
     assert (fixtures / "project" / "MxGenTest.mpr").exists()
+
+
+def test_verify_stage0_reports_integrity_problems_as_warning(project, tmp_path, capsys):
+    (project["mpr"].parent / "mprcontents" / "mprname").write_bytes(b"Other.mpr")
+    code, fixtures = run_verify(project, tmp_path, "--skip-mx")
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "[UWAGA] kontrola spojnosci (Python) - 1 problemow" in out and "MXG010" in out
+    assert CheckResult.load(fixtures / "integrity_baseline.json").codes("MXG") == ["MXG010"]

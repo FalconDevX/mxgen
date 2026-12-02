@@ -7,9 +7,8 @@ Jedyne źródło prawdy o formacie. Wszystko tutaj pochodzi z **prywatnego proje
 |---|---|---|
 | `project/` | kopia modelu: `<Nazwa>.mpr` + `mprcontents/` | `verify_stage0.py`, potem `tools/sync_fixture.py` |
 | `explore_output.txt` | raport `explore.py` z prawdziwego projektu | `verify_stage0.py` |
-| `mx_outputs/stage0_baseline.json` | zapisany wynik `mx check` (dla `RecordedChecker`) | `verify_stage0.py` |
-| `mx_outputs/mx_help.txt` | `mx --help` i `mx check --help` | `verify_stage0.py` |
-| `mx_outputs/dump_mpr_MxGenTest.json` | oficjalny zrzut modułu testowego (`mx dump-mpr`) | `verify_stage0.py` |
+| `integrity_baseline.json` | wynik kontroli spójności w Pythonie na nietkniętym projekcie | `verify_stage0.py` |
+| `mx_outputs/` | wyniki `mx.exe`, tylko jeśli da się go uruchomić (zwykle puste: AppLocker) | `verify_stage0.py` |
 | `experiments/*.txt` | wyniki `explore.py diff` z eksperymentów A, B, C | ręcznie, wg `docs/etap0.md` |
 
 Po każdej zmianie projektu testowego w Studio Pro: `python tools/sync_fixture.py <projekt.mpr>`,

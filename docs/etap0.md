@@ -130,13 +130,16 @@ python verify_stage0.py %P%
 ```
 
 Skrypt: uruchamia `explore.py` (raport → `fixtures/explore_output.txt`), sprawdza listę wzorców,
-uruchamia `mx.exe check` oraz `mx dump-mpr` **na kopii** projektu (wyniki → `fixtures/mx_outputs/`),
-kopiuje model do `fixtures/project/` i potwierdza, że oryginał jest bajt w bajt bez zmian.
+uruchamia kontrolę spójności w Pythonie (→ `fixtures/integrity_baseline.json`), kopiuje model do
+`fixtures/project/` i potwierdza, że oryginał jest bajt w bajt bez zmian.
 Ścieżki lokalne są w zapisanych wynikach zamieniane na `<PROJECT>` i `<HOME>`.
 
-- `mx.exe` nie znaleziony → `python verify_stage0.py %P% --mx "C:\Program Files\Mendix\10.24.x.y\modeler\mx.exe"`.
-- `[BLAD ] uruchomienie mx.exe` → AppLocker blokuje `mx.exe`. To jedno z założeń krytycznych planu;
-  zapisz komunikat i wróć z nim do Claude Code.
+**`mx.exe` nie jest potrzebny.** Skrypt spróbuje go uruchomić tylko wtedy, gdy go znajdzie, na kopii
+projektu. Blokada AppLockera pojawi się jako `[INFO ] mx.exe zablokowany` i niczego nie przerywa.
+Żeby w ogóle nie próbować: `python verify_stage0.py %P% --skip-mx`.
+
+`[UWAGA] kontrola spojnosci (Python)` na projekcie prosto ze Studio Pro oznacza, że któraś reguła
+albo hipoteza o formacie jest nietrafiona. To nie wina projektu: wypchnij wyniki, poprawię regułę.
 
 Na koniec, w katalogu repo:
 
@@ -151,6 +154,6 @@ Nowa sesja Claude Code: *„Dokończ etap 0 z docs/PLAN.md: uzupełnij docs/form
 ## Kryterium etapu 0
 
 - [ ] `verify_stage0.py` kończy się bez pozycji `BLAD`,
-- [ ] w repo są `fixtures/project/`, `fixtures/explore_output.txt`, `fixtures/mx_outputs/`, `fixtures/experiments/`,
+- [ ] w repo są `fixtures/project/`, `fixtures/explore_output.txt`, `fixtures/integrity_baseline.json`, `fixtures/experiments/`,
 - [ ] w `docs/format.md` każda pozycja ⏳ jest zamieniona na ✅ albo ❌ (to robi Claude Code na podstawie fixtures),
 - [ ] przeczytałeś `docs/format.md` sam – wszystko dalej na nim stoi.

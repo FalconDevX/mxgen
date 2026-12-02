@@ -1,8 +1,14 @@
-"""`mx check` schowany za interfejsem Checker.
+"""Kontrola projektu schowana za interfejsem Checker.
 
-- MxChecker       uruchamia prawdziwy mx.exe z instalacji Studio Pro (tylko na
-                  komputerze z Mendixem).
-- RecordedChecker odtwarza wynik zapisany w fixtures/mx_outputs/ (testy bez Mendixa).
+- PyChecker       kontrola spojnosci w czystym Pythonie (mxgen/integrity.py). Dziala
+                  wszedzie i jest PODSTAWOWYM checkerem: w srodowisku docelowym
+                  AppLocker blokuje mx.exe.
+- MxChecker       prawdziwy `mx.exe check` z instalacji Studio Pro. Opcjonalny dodatek
+                  tam, gdzie mx.exe da sie uruchomic.
+- RecordedChecker odtwarza zapisany wynik (testy).
+
+Wszystkie zwracaja CheckResult z liniami w tym samym ksztalcie, wiec regula
+"porazka = tylko NOWE problemy" (new_issue_lines) dziala dla kazdego z nich.
 
 Zapisywany wynik jest oczyszczany ze sciezek lokalnych, bo trafia do publicznego repo.
 
@@ -21,6 +27,7 @@ ze Studio Pro otworzy projekt - jest lagodniejszy niz Studio Pro.
 """
 from __future__ import annotations
 
+import collections
 import json
 import os
 import re
@@ -31,7 +38,7 @@ from pathlib import Path
 from typing import Protocol, Sequence
 
 #: Kody komunikatow Studio Pro: CE = blad, CW = ostrzezenie, CD = deprecation.
-CODE_RE = re.compile(r"\b(C[EWD]\d{4})\b")
+CODE_RE = re.compile(r"\b(C[EWD]\d{4}|MXG\d{3})\b")
 SUMMARY_RE = re.compile(r"The app contains:\s*(\d+)\s+errors?\b", re.IGNORECASE)
 MX_GLOB = "*/modeler/mx.exe"
 #: Bity kodu wyjscia `mx check` wg dokumentacji (do potwierdzenia w etapie 0).
@@ -149,6 +156,34 @@ class MxChecker:
         mpr = Path(mpr).resolve()
         return self.run(["check", *self.extra_args, str(mpr)],
                         scrub=[(mpr.parent, "<PROJECT>")])
+
+
+class PyChecker:
+    """Kontrola spojnosci plikow projektu w Pythonie. Tylko czyta, wiec moze dzialac na oryginale."""
+
+    def check(self, mpr: Path) -> CheckResult:
+        from mxgen.integrity import check_project  # import tutaj: bson potrzebny tylko temu checkerowi
+        started = time.monotonic()
+        issues = check_project(Path(mpr))
+        lines = [i.line() for i in issues] + [f"The app contains: {len(issues)} errors."]
+        return CheckResult(1 if issues else 0, stdout="\n".join(lines) + "\n",
+                           args=["mxgen-integrity", f"<PROJECT>/{Path(mpr).name}"],
+                           duration_s=round(time.monotonic() - started, 2))
+
+
+def new_issue_lines(before: CheckResult, after: CheckResult) -> list[str]:
+    """Linie z problemami obecne w `after`, a nieobecne w `before` (z uwzglednieniem krotnosci).
+
+    Problemy, ktore projekt mial juz przed nasza zmiana, nie sa nasza porazka.
+    """
+    remaining = collections.Counter(before.lines_with_codes())
+    new = []
+    for line in after.lines_with_codes():
+        if remaining[line] > 0:
+            remaining[line] -= 1
+        else:
+            new.append(line)
+    return new
 
 
 class RecordedChecker:

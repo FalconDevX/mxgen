@@ -28,10 +28,12 @@ microflow Sales.ACT_PrzeliczZamowienie
 
 ## Dlaczego tak
 
-- W środowisku docelowym AppLocker blokuje obce `.exe`, więc nie da się użyć [mxcli](https://github.com/mendixlabs/mxcli).
-  Działa tylko Python (Miniforge) i `mx.exe` z instalacji Studio Pro.
-- Gwarancja „wszystko albo nic”: zmiana powstaje na kopii projektu, przechodzi `mx check`
-  i dopiero wtedy trafia do oryginału, z kopią zapasową.
+- W środowisku docelowym AppLocker blokuje obce `.exe`, więc nie da się użyć [mxcli](https://github.com/mendixlabs/mxcli)
+  ani nawet `mx.exe` z instalacji Studio Pro. Działa tylko Python (Miniforge).
+- Gwarancja „wszystko albo nic”: zmiana powstaje na kopii projektu, przechodzi kontrolę spójności
+  napisaną w Pythonie i dopiero wtedy trafia do oryginału, z kopią zapasową i możliwością cofnięcia.
+- Python nie zastępuje w pełni `mx check`: reguły modelu Mendixa (błędy CE…) zna tylko Studio Pro,
+  więc po zapisie projekt trzeba w nim otworzyć i spojrzeć na panel Errors.
 - Niczego nie zgadujemy: każdy bajt struktury pochodzi z microflowa zapisanego przez Studio Pro.
 
 Pełny plan, etapy i kryteria: [`docs/PLAN.md`](docs/PLAN.md).
@@ -45,11 +47,12 @@ Pełny plan, etapy i kryteria: [`docs/PLAN.md`](docs/PLAN.md).
 | [`docs/etap0.md`](docs/etap0.md) | instrukcja: projekt testowy, eksperymenty, weryfikacja |
 | `explore.py` | raport o formacie projektu, `snapshot` i `diff`; tylko odczyt |
 | `verify_stage0.py` | weryfikacja etapu 0 jednym poleceniem (na komputerze z Mendixem) |
-| `mxgen/checker.py` | `mx check` za interfejsem `Checker`: `MxChecker` i `RecordedChecker` |
+| `mxgen/integrity.py` | kontrola spójności projektu w czystym Pythonie (reguły `MXG001`–`MXG012`) |
+| `mxgen/checker.py` | interfejs `Checker`: `PyChecker`, `RecordedChecker`, opcjonalny `MxChecker` |
 | `mxgen/projcopy.py` | kopie projektu, odciski plików, wykrywanie blokady |
 | `tools/sync_fixture.py` | odświeżenie `fixtures/project/` po zmianie projektu testowego |
 | `tests/` | testy pytest; działają bez Mendixa na syntetycznym projekcie |
-| `fixtures/` | kopia projektu testowego i zapisane wyniki `mx.exe` (pojawią się po etapie 0) |
+| `fixtures/` | kopia projektu testowego, raport `explore.py` i wynik kontroli spójności (pojawią się po etapie 0) |
 
 ## Szybki start
 
@@ -74,7 +77,7 @@ Następny krok to [`docs/etap0.md`](docs/etap0.md).
 
 - Ćwiczymy wyłącznie na prywatnym projekcie testowym. To repo jest publiczne: do `fixtures/`
   nie może trafić nic z projektu firmowego.
-- Żaden skrypt nie pisze do oryginalnego projektu bez kopii zapasowej i czystego `mx check` na kopii.
+- Żaden skrypt nie pisze do oryginalnego projektu bez kopii zapasowej i czystej kontroli spójności na kopii.
   Na etapie 0 skrypty w ogóle nie zapisują niczego w projekcie.
 - Studio Pro musi być zamknięte podczas zapisu.
 - W pierwszej wersji tylko dodajemy nowe jednostki, nie zmieniamy istniejących.

@@ -157,7 +157,11 @@ Właściwości zależne od wersji według tabel mxcli **[SRC]**: `Url` 10.1, `St
 `IsRequired`/`DefaultValue` parametru 10.17. Wszystkie ≤ 10.24, więc kształt 10.24 *powinien* być taki jak
 w 11.13 – ale to wniosek, nie pomiar. ⏳
 
-## 7. `mx.exe`
+## 7. `mx.exe` (zablokowany przez AppLocker – tylko informacyjnie)
+
+W środowisku docelowym `mx.exe` nie startuje, więc **nic w mxgen od niego nie zależy**. Kontrolę
+projektu robi `mxgen/integrity.py` (sekcja 10). Poniższe zostaje jako opis opcjonalnego `MxChecker`,
+gdyby `mx.exe` kiedyś został dopuszczony.
 
 | Ustalenie | Źródło | U nas |
 |---|---|---|
@@ -170,7 +174,7 @@ w 11.13 – ale to wniosek, nie pomiar. ⏳
 | **`mx check` jest łagodniejszy niż Studio Pro**: toleruje brakujące i nadmiarowe właściwości. Czysty wynik nie dowodzi, że Studio Pro otworzy projekt | SRC | ręczne otwarcie w etapach 2–4 zostaje obowiązkowe |
 | `mx dump-mpr [--module-names M] app.mpr` wypisuje model jako JSON | DOC | ⏳ `mx_outputs/dump_mpr_MxGenTest.json` |
 | `mx update-widgets` konwertuje projekt v2 do v1 – nie używać | SRC | – |
-| Czy `mx.exe` w ogóle startuje pod AppLockerem | – | ⏳ |
+| Czy `mx.exe` startuje pod AppLockerem | użytkownik, 2026-12-02 | ❌ nie startuje |
 
 ## 8. Blokada Studio Pro
 
@@ -191,13 +195,43 @@ liter) oraz pliki SQLite `-wal`, `-shm`, `-journal`.
 | Tabela `Unit` ma hash zawartości do przeliczenia | zgodne: `base64(sha256(plik))` (sekcja 4), ⏳ u nas |
 | Tablice BSON zaczynają się liczbą-znacznikiem | zgodne: znacznik typu listy 1/2/3 (sekcja 5), ⏳ u nas |
 | GUID-y to binarne pola BSON o określonym subtype | zgodne: subtype 0, układ .NET (sekcja 3), ⏳ u nas |
-| `mx.exe check` działa pod AppLockerem i zwraca kody CE | składnia znana (sekcja 7), działanie ⏳ |
+| `mx.exe check` działa pod AppLockerem i zwraca kody CE | ❌ `mx.exe` zablokowany; zastąpiony kontrolą w Pythonie (sekcja 10) |
 | Studio Pro zostawia plik blokady | zgodne: `.mpr.lock` (sekcja 8), ⏳ u nas |
 | Studio Pro wykryje nową jednostkę po ponownym otwarciu | mxcli tak właśnie działa (plus `_Transaction`), dowód w etapie 3 |
 
 Dodatkowe rzeczy, których plan nie przewidywał, a które wyszły w rozpoznaniu:
 
 1. Tabela `_Transaction` – trzeba ją aktualizować przy zapisie (etap 7).
-2. `mx check` brudzi katalog projektu i jest łagodniejszy niż Studio Pro (etapy 2–4, 7).
+2. `mx check` jest niedostępny (AppLocker), a i tak był łagodniejszy niż Studio Pro – ostatecznym sędzią jest Studio Pro.
 3. Liczby całkowite to int64, znaczniki tablic int32 – ważne dla round-tripu (etap 2) i buildera (etap 4).
 4. `mx dump-mpr` daje oficjalny zrzut JSON – dodatkowe źródło prawdy do porównań (etap 1).
+
+## 10. Kontrola spójności w Pythonie (`mxgen/integrity.py`)
+
+Zamiennik `mx check` w zakresie, w jakim da się go zastąpić z samych plików. Sprawdza dokładnie te
+błędy, które może wprowadzić nasz zapis. Nie zna reguł modelu Mendixa (błędy CE…).
+
+| Kod | Co sprawdza | Hipoteza z sekcji |
+|---|---|---|
+| `MXG001` | plik `.mpr` da się otworzyć i ma tabelę `Unit` | 1 |
+| `MXG002` | `UnitID` to 16-bajtowy blob | 1 |
+| `MXG003` | każda jednostka ma plik w `mprcontents/xx/yy/` | 2 |
+| `MXG004` | `ContentsHash == base64(sha256(plik))` | 4 |
+| `MXG005` | plik jest poprawnym dokumentem BSON | 5 |
+| `MXG006` | `$ID` dokumentu == `UnitID` | 3 |
+| `MXG007` | żaden `$ID` nie powtarza się w całym projekcie | 3 |
+| `MXG008` | `ContainerID` wskazuje istniejącą jednostkę | 1 |
+| `MXG009` | nie ma plików `.mxunit` bez wiersza w `Unit` | 2 |
+| `MXG010` | `mprcontents/mprname` == nazwa pliku `.mpr` | 2 |
+| `MXG011` | `OriginPointer` / `DestinationPointer` trafiają w `$ID` z tej samej jednostki | 6 |
+| `MXG012` | każda tablica zaczyna się znacznikiem int32 | 5 |
+
+Pomiar naszym kodem na prawdziwych projektach z repo mxcli (Mendix 11.x): `PedApp` (369 jednostek) i
+`TestApp` (22) – **0 problemów**; `minimal` – 67× `MXG004` (w tym projekcie hashe stron faktycznie są
+nieaktualne). Na naszym projekcie 10.24: ⏳ `fixtures/integrity_baseline.json`.
+
+Zasada użycia: kontrola przed zmianą daje stan bazowy, kontrola po zmianie nie może dodać żadnej nowej
+linii (`mxgen.checker.new_issue_lines`). Reguła dająca fałszywy alarm na danym projekcie niczego więc nie blokuje.
+
+Planowane rozszerzenie (etap 4): kontrola kształtu – każdy wygenerowany obiekt ma te same klucze i typy
+wartości co wzorzec tego samego `$Type` z `fixtures/`.

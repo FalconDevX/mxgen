@@ -2,13 +2,18 @@
 
 Dec 2, 2026 · @Matthew
 
+> **Zmiana 2026-12-02:** `mx.exe` jest w środowisku docelowym zablokowany przez AppLocker, tak samo jak
+> inne obce `.exe`. Plan nie opiera się już na `mx check`. Kontrolę projektu robi Python
+> (`mxgen/integrity.py`, `PyChecker`), a ostatecznym sędzią jest Studio Pro po otwarciu projektu.
+> `MxChecker` zostaje jako opcjonalny dodatek tam, gdzie `mx.exe` da się uruchomić.
+
 ## Cel i założenia
 
 Narzędzie w czystym Pythonie: wklejasz tekstowy opis jednego microflowa, a ono dodaje go do projektu Mendix 10.24. Jeśli cokolwiek pójdzie źle, oryginalny projekt zostaje nietknięty.
 
 ### Ograniczenia środowiska
 
-- AppLocker blokuje obce `.exe`, więc bez mxcli. Działa tylko Python z Miniforge i programy z instalacji Studio Pro (`mx.exe`).
+- AppLocker blokuje obce `.exe`, więc bez mxcli **i bez `mx.exe`**. Działa tylko Python z Miniforge oraz samo Studio Pro.
 - Projekt w formacie MPR v2: plik `.mpr` (SQLite z rejestrem jednostek) + folder `mprcontents/` z plikami `.mxunit` (BSON).
 - Zależności tylko z conda-forge: `pymongo` (moduł `bson`), `lark` (parser), `pytest`.
 - Studio Pro musi być zamknięte podczas zapisu do oryginału.
@@ -19,29 +24,31 @@ Narzędzie w czystym Pythonie: wklejasz tekstowy opis jednego microflowa, a ono 
 - Aktywności: parametry, retrieve (z bazy i po asocjacji), create / change / commit / delete object, create / change variable, call microflow, log message, decyzja (if/else na wyrażeniu), pętla, return.
 - Rules później, jako rozszerzenie tego samego mechanizmu.
 
-**Gwarancja „wszystko albo nic”:** każda zmiana powstaje najpierw na kopii projektu i przechodzi `mx check`. Do oryginału trafia dopiero po sukcesie, z kopią zapasową.
+**Gwarancja „wszystko albo nic”:** każda zmiana powstaje najpierw na kopii projektu i przechodzi kontrolę spójności w Pythonie. Do oryginału trafia dopiero po sukcesie, z kopią zapasową, a `undo` cofa ją jednym poleceniem.
+
+**Granica tej gwarancji:** Python sprawdza spójność plików (rejestr jednostek, hashe, identyfikatory, wskaźniki, kształt BSON) i poprawność skryptu względem modelu (walidacja z etapu 5). Nie zna reguł modelu Mendixa (błędy CE…). Te pokazuje dopiero Studio Pro po otwarciu projektu. Dlatego domyślny tryb pracy jest dwuetapowy: najpierw kopia, którą można obejrzeć w Studio Pro, potem zapis do oryginału.
 
 ## Podział pracy: Claude Code bez Mendixa
 
-Claude Code nie ma Studio Pro ani `mx.exe`, więc pracuje wyłącznie na plikach skopiowanych z projektu testowego. Ty jesteś łącznikiem: uruchamiasz rzeczy na komputerze z Mendixem i przynosisz wyniki do repo.
+Claude Code nie ma Studio Pro, więc pracuje wyłącznie na plikach skopiowanych z projektu testowego. Ty jesteś łącznikiem: uruchamiasz rzeczy na komputerze z Mendixem i przynosisz wyniki do repo.
 
 ### Zasady, które to umożliwiają
 
 - `fixtures/` w repo: kopia `.mpr` i `mprcontents/` z prywatnego projektu testowego. Wszystkie testy jednostkowe działają na niej, bez Mendixa.
-- `mx check` schowany za interfejsem `Checker`. W repo są dwie implementacje: `MxChecker` (prawdziwy `mx.exe`, tylko u ciebie) i `RecordedChecker` (odtwarza zapisane wyniki z `fixtures/mx_outputs/`, do testów Claude Code).
+- Kontrola projektu schowana za interfejsem `Checker`. Implementacje: `PyChecker` (kontrola spójności w czystym Pythonie; działa wszędzie i jest podstawowa), `RecordedChecker` (odtwarza zapisane wyniki, do testów) i `MxChecker` (prawdziwy `mx.exe`; opcjonalny, bo AppLocker go blokuje).
 - Testy wymagające Mendixa oznaczone `@pytest.mark.mendix`. Claude Code uruchamia `pytest -m "not mendix"`, ty pełne `pytest`.
 - Każdy etap kończy się skryptem weryfikacyjnym `verify_stageN.py`, który uruchamiasz u siebie. Wynik (log, zrzut ekranu) wraca do `fixtures/` albo do rozmowy z Claude Code.
 
 | Etap | Claude Code (bez Mendixa) | Ty (komputer z Mendixem) | Co wraca do repo |
 |---|---|---|---|
-| 0 | pisze `explore.py` i instrukcję | tworzysz projekt testowy i wzorcowe microflowy, uruchamiasz `explore.py` i `mx check` | kopia projektu w `fixtures/`, wynik `explore.py`, przykładowe wyjście `mx check` |
+| 0 | pisze `explore.py` i instrukcję | tworzysz projekt testowy i wzorcowe microflowy, uruchamiasz `verify_stage0.py` | kopia projektu w `fixtures/`, wynik `explore.py`, wynik kontroli spójności |
 | 1 | odczyt, dump, indeks nazw, testy na `fixtures/` | nic | nic |
-| 2 | round-trip i test bajtowy | otwierasz przepisaną kopię w Studio Pro, `mx check` | log `mx check` |
-| 3 | klonowanie i dodawanie jednostki | otwierasz wynik w Studio Pro, `mx check` | log, ewentualnie zrzut ekranu |
-| 4 | szablony wycięte z `fixtures/`, builder | sprawdzasz wygenerowane microflowy | log `mx check` |
+| 2 | round-trip i test bajtowy | otwierasz przepisaną kopię w Studio Pro, sprawdzasz panel Errors | wynik `verify_stage2.py`, zrzut panelu Errors |
+| 3 | klonowanie i dodawanie jednostki | otwierasz wynik w Studio Pro, sprawdzasz panel Errors | wynik `verify_stage3.py`, zrzut ekranu |
+| 4 | szablony wycięte z `fixtures/`, builder | sprawdzasz wygenerowane microflowy w Studio Pro | zrzuty ekranu, błędy z panelu Errors |
 | 5 | parser i walidacja, w całości offline | nic | nic |
 | 6 | layout | oceniasz wygląd diagramów | zrzuty ekranu |
-| 7 | logika zapisu, testy z `RecordedChecker` | testy awarii z prawdziwym `mx.exe` | logi |
+| 7 | logika zapisu, testy awarii z `PyChecker` i `RecordedChecker` | testy awarii na projekcie testowym, otwarcie w Studio Pro | logi |
 | 8 | CLI i okienko | test końcowy | uwagi |
 
 Kiedy dodajesz nowy wzorcowy microflow w Studio Pro, kopiujesz ponownie cały projekt testowy do `fixtures/` i commitujesz. Claude Code zawsze pracuje na aktualnej kopii.
@@ -52,11 +59,13 @@ Pakiet `mxgen` w Pythonie. Każdy błąd przed zapisem kończy pracę, a orygina
 
 ```
 skrypt .mxs → parser (dsl) → walidacja (validate + index) → builder + layout
-            → kopia projektu → mx check (przed) → zapis na kopii → mx check (po)
-            → kopia zapasowa → zapis do oryginału (transakcja) → gotowe
+            → kontrola spójności oryginału (stan bazowy) → kopia projektu → zapis na kopii
+            → kontrola spójności kopii (liczą się tylko nowe problemy)
+            → [opcjonalnie: obejrzyj kopię w Studio Pro]
+            → kopia zapasowa → zapis do oryginału (transakcja) → kontrola → gotowe albo undo
 ```
 
-Błąd składni lub walidacji zatrzymuje wszystko jeszcze przed kopią; nowy błąd z `mx check` zatrzymuje przed zapisem do oryginału.
+Błąd składni lub walidacji zatrzymuje wszystko jeszcze przed kopią; nowy problem wykryty przez kontrolę spójności zatrzymuje przed zapisem do oryginału.
 
 | Moduł | Odpowiada za |
 |---|---|
@@ -68,9 +77,10 @@ Błąd składni lub walidacji zatrzymuje wszystko jeszcze przed kopią; nowy bł
 | `mxgen/templates/` | szablony elementów wycięte z wzorcowych microflowów |
 | `mxgen/builder.py` | AST → struktura BSON microflowa |
 | `mxgen/layout.py` | pozycje elementów na diagramie |
-| `mxgen/checker.py` | interfejs `Checker`: `MxChecker` i `RecordedChecker` |
-| `mxgen/apply.py` | kopia, `mx check` przed i po, kopia zapasowa, zapis, rollback |
-| `mxgen/cli.py`, `mxgen/gui.py` | komendy `dump`, `check`, `build` i okienko Tkinter |
+| `mxgen/integrity.py` | kontrola spójności projektu w Pythonie: rejestr, hashe, `$ID`, wskaźniki, BSON |
+| `mxgen/checker.py` | interfejs `Checker`: `PyChecker`, `RecordedChecker` i opcjonalny `MxChecker` |
+| `mxgen/apply.py` | kopia, kontrola przed i po, kopia zapasowa, zapis, rollback, undo |
+| `mxgen/cli.py`, `mxgen/gui.py` | komendy `dump`, `check`, `build`, `apply`, `undo` i okienko Tkinter |
 | `tests/`, `fixtures/` | testy pytest i kopia projektu testowego |
 
 ## Etapy
@@ -83,9 +93,9 @@ Każdy etap kończy się czymś działającym i testem. Nie zaczynaj kolejnego, 
 - [ ] Dodaj encje testowe (np. `Order`, `OrderLine` z asocjacją) i wzorcowe microflowy, każdy z jednym typem elementu: pusty, z parametrem, retrieve z bazy, retrieve po asocjacji, create, change, commit, delete, zmienna, call microflow, log, decyzja, pętla, return wartości.
 - [x] Skrypt `explore.py`: wypisuje schemat SQLite z `.mpr` (tabele, kolumny, przykładowe wiersze tabeli `Unit`) i ścieżki plików w `mprcontents/`.
 - [ ] Ustal i zapisz w `docs/format.md`: jak nazywa się i gdzie leży plik dla danego `UnitID`, jakie kolumny ma `Unit` (np. `ContainerID`, `ContainmentName`, hash zawartości) i jak liczony jest hash.
-- [ ] Sprawdź, czy `mx.exe check projekt.mpr` działa pod AppLockerem i jak wygląda jego wynik (kody błędów CE…).
+- [x] ~~Sprawdź, czy `mx.exe check projekt.mpr` działa pod AppLockerem.~~ Nie działa: `mx.exe` jest zablokowany. Zamiast niego kontrola spójności w Pythonie (`mxgen/integrity.py`). `verify_stage0.py` mimo to próbuje `mx.exe` i zapisuje wynik próby.
 
-**Kryterium:** `docs/format.md` opisuje rejestr jednostek i ścieżki plików; `mx check` działa z linii poleceń.
+**Kryterium:** `docs/format.md` opisuje rejestr jednostek i ścieżki plików; kontrola spójności w Pythonie daje 0 problemów na nietkniętym projekcie testowym.
 
 ### Etap 1. Odczyt modelu
 
@@ -99,7 +109,7 @@ Każdy etap kończy się czymś działającym i testem. Nie zaczynaj kolejnego, 
 ### Etap 2. Round-trip bez zmian
 
 - [ ] Odczytaj `.mxunit`, zakoduj z powrotem (`bson.encode`) i porównaj bajty. Muszą być identyczne. Jeśli nie są, ustal przyczynę (kolejność kluczy, typy liczb, subtype GUID) i napraw serializację.
-- [ ] Test: przepisz wszystkie jednostki na kopii projektu, otwórz w Studio Pro, `mx check` bez nowych błędów.
+- [ ] Test: przepisz wszystkie jednostki na kopii projektu, otwórz w Studio Pro: panel Errors bez nowych błędów, kontrola spójności czysta.
 
 **Kryterium:** zapis bajt w bajt identyczny dla każdej jednostki. To fundament: bez tego nie przechodź dalej.
 
@@ -108,15 +118,16 @@ Każdy etap kończy się czymś działającym i testem. Nie zaczynaj kolejnego, 
 - [ ] Funkcja `clone_microflow(src, new_name)`: kopia struktury, nowe GUID-y dla wszystkich elementów, przemapowanie odwołań między nimi (flowy wskazują na nowe ID).
 - [ ] Dodanie nowej jednostki: plik `.mxunit` we właściwym miejscu + wiersz w tabeli `Unit` (kontener = moduł lub folder).
 
-**Kryterium:** sklonowany microflow otwiera się w Studio Pro, działa identycznie, `mx check` czysty. To dowodzi, że umiesz dodać nową jednostkę.
+**Kryterium:** sklonowany microflow otwiera się w Studio Pro, działa identycznie, panel Errors bez nowych błędów, kontrola spójności czysta. To dowodzi, że umiesz dodać nową jednostkę.
 
 ### Etap 4. Szablony elementów
 
 - [ ] Z wzorcowych microflowów wytnij po jednym elemencie każdego typu i zapisz jako szablon JSON w `templates/` (np. `retrieve_db.json`, `decision.json`).
 - [ ] Każdy szablon ma opisane pola do podmiany (nazwa zmiennej, encja, wyrażenie, pozycja) i pola stałe, które kopiujesz bez zmian.
 - [ ] Builder: z listy elementów tworzy `ObjectCollection` i `Flows`, nadaje nowe GUID-y.
+- [ ] Kontrola kształtu w `PyChecker`: każdy wygenerowany obiekt ma dokładnie te klucze i typy wartości co wzorzec tego samego `$Type` z `fixtures/`. To zastępuje tę część `mx check`, która łapała błędy struktury.
 
-**Kryterium:** builder z ręcznie zapisanej listy elementów (bez DSL) tworzy microflow równoważny wzorcowemu, `mx check` czysty.
+**Kryterium:** builder z ręcznie zapisanej listy elementów (bez DSL) tworzy microflow równoważny wzorcowemu (porównanie struktury w Pythonie), a Studio Pro otwiera go bez błędów.
 
 ### Etap 5. Parser DSL i walidacja
 
@@ -136,15 +147,17 @@ Każdy etap kończy się czymś działającym i testem. Nie zaczynaj kolejnego, 
 ### Etap 7. Transakcyjny zapis
 
 - [ ] Odmowa, gdy Studio Pro ma projekt otwarty (proces `studiopro.exe` i/lub plik blokady, ustal w etapie 0).
-- [ ] `mx check` na kopii przed zmianą (lista błędów bazowych), potem na kopii po zmianie. Porażką są tylko nowe błędy.
-- [ ] Zapis do oryginału: kopia zapasowa (zip `.mpr` + nowe pliki albo czysty stan w Gicie), potem ta sama lista operacji co na kopii (nowy plik + wiersz w `Unit`) w transakcji SQLite.
+- [ ] Kontrola spójności (`PyChecker`) na oryginale przed zmianą (lista problemów bazowych), potem na kopii po zmianie. Porażką są tylko nowe problemy.
+- [ ] Tryb dwuetapowy: `build` zostawia gotową kopię do obejrzenia w Studio Pro, `apply` przenosi zmianę do oryginału. `build --apply` robi oba kroki naraz.
+- [ ] `undo`: przywraca stan sprzed ostatniego zapisu z kopii zapasowej, na wypadek błędów, które pokaże dopiero Studio Pro.
+- [ ] Zapis do oryginału: kopia zapasowa (zip `.mpr` + nowe pliki albo czysty stan w Gicie), potem ta sama lista operacji co na kopii (nowy plik + wiersz w `Unit` + nowy `LastTransactionID` w `_Transaction`) w transakcji SQLite.
 - [ ] Każdy wyjątek = rollback i przywrócenie kopii zapasowej.
 
-**Kryterium:** testy awarii (błąd w skrypcie, błąd `mx check`, przerwanie w połowie zapisu) zostawiają oryginał bajt w bajt bez zmian.
+**Kryterium:** testy awarii (błąd w skrypcie, nowy problem w kontroli spójności, przerwanie w połowie zapisu) zostawiają oryginał bajt w bajt bez zmian; `undo` po udanym zapisie przywraca oryginał bajt w bajt.
 
 ### Etap 8. Interfejs
 
-- [ ] CLI: `python -m mxgen build projekt.mpr skrypt.mxs` oraz `--dry-run` (tylko walidacja i kopia).
+- [ ] CLI: `python -m mxgen build projekt.mpr skrypt.mxs` oraz `--dry-run` (tylko walidacja i kopia); do tego `check`, `apply` i `undo`.
 - [ ] Okienko Tkinter: pole tekstowe, ścieżka projektu, przyciski „Sprawdź” i „Buduj”, log błędów.
 - [ ] Opcjonalnie później: Rules, edycja istniejących microflowów, komenda odwrotna (microflow → skrypt), narzędzie MCP dla Local Mendix Agenta.
 
@@ -196,7 +209,8 @@ Składnię trzymaj blisko MDL z mxcli: modele językowe ją znają, a później 
 
 Największe ryzyko to zapis, który Studio Pro przyjmie, ale który po cichu uszkodzi projekt. Stąd zasady:
 
-- Nigdy nie zapisuj do oryginału bez kopii zapasowej i bez czystego `mx check` na kopii.
+- Nigdy nie zapisuj do oryginału bez kopii zapasowej i bez czystej kontroli spójności na kopii.
+- Po każdym zapisie otwórz projekt w Studio Pro i sprawdź panel Errors. Nowe błędy = `undo`.
 - Nie zgaduj struktury BSON: każde pole bierz z prawdziwego microflowa zapisanego przez Studio Pro 10.24 (szablony z etapu 4).
 - Nie modyfikuj istniejących jednostek w pierwszej wersji, tylko dodawaj nowe.
 - Ćwicz wyłącznie na prywatnym projekcie testowym. Na projekt firmowy dopiero po akceptacji lidera i IT.
@@ -210,7 +224,7 @@ Największe ryzyko to zapis, który Studio Pro przyjmie, ale który po cichu usz
 | Tabela `Unit` w `.mpr` ma hash zawartości, który trzeba przeliczyć | zmień microflow w Studio Pro, porównaj wiersz przed i po |
 | Tablice w BSON Mendixa zaczynają się liczbą-znacznikiem | dump wzorcowego microflowa |
 | GUID-y to binarne pola BSON o określonym subtype | dump + porównanie z `UnitID` |
-| `mx.exe check` działa pod AppLockerem i zwraca kody CE… | uruchom ręcznie na projekcie testowym |
+| ~~`mx.exe check` działa pod AppLockerem~~ **Fałszywe:** `mx.exe` jest zablokowany | obejście: kontrola spójności w Pythonie i panel Errors w Studio Pro |
 | Studio Pro zostawia plik blokady przy otwartym projekcie | porównaj zawartość folderu z otwartym i zamkniętym projektem |
 | Studio Pro wykryje nową jednostkę po ponownym otwarciu bez dodatkowych zmian | etap 3 |
 

@@ -7,13 +7,16 @@ Co robi (oryginalny projekt jest tylko czytany):
   1. sprawdza, ze projekt jest w formacie MPR v2 i ze Studio Pro go nie trzyma,
   2. uruchamia explore.py i zapisuje raport do fixtures/explore_output.txt,
   3. sprawdza liste wzorcowych microflowow i encji (docs/etap0.md),
-  4. uruchamia `mx.exe check` na KOPII projektu i zapisuje wynik do fixtures/mx_outputs/,
-  5. kopiuje model (.mpr + mprcontents/) do fixtures/project/,
-  6. potwierdza, ze oryginal jest bajt w bajt taki sam jak przed uruchomieniem.
+  4. uruchamia kontrole spojnosci w Pythonie (mxgen/integrity.py) i zapisuje wynik
+     do fixtures/integrity_baseline.json,
+  5. OPCJONALNIE probuje `mx.exe check` na KOPII projektu (fixtures/mx_outputs/);
+     gdy AppLocker blokuje mx.exe, zapisuje to jako informacje, nie blad,
+  6. kopiuje model (.mpr + mprcontents/) do fixtures/project/,
+  7. potwierdza, ze oryginal jest bajt w bajt taki sam jak przed uruchomieniem.
 
 Opcje:
   --mx SCIEZKA   sciezka do mx.exe (domyslnie: zmienna MX_EXE albo Program Files\\Mendix)
-  --skip-mx      pomin `mx check` (np. gdy uruchamiasz bez Studio Pro)
+  --skip-mx      w ogole nie probuj uruchamiac mx.exe
   --no-sync      nie kopiuj modelu do fixtures/project/
 """
 from __future__ import annotations
@@ -30,7 +33,7 @@ sys.path.insert(0, str(REPO))
 
 import explore  # noqa: E402
 from mxgen import projcopy  # noqa: E402
-from mxgen.checker import MxChecker, find_mx_exe  # noqa: E402
+from mxgen.checker import MxChecker, PyChecker, find_mx_exe  # noqa: E402
 
 MODULE = "MxGenTest"
 ENTITIES = ("Order", "OrderLine")
@@ -43,7 +46,7 @@ REFERENCE_MICROFLOWS = (
     "REF_Call", "REF_Log", "REF_Decision", "REF_DecisionTwoEnds", "REF_Loop", "REF_Full",
 )
 
-OK, WARN, FAIL = "OK   ", "UWAGA", "BLAD "
+OK, INFO, WARN, FAIL = "OK   ", "INFO ", "UWAGA", "BLAD "
 
 
 class Results:
@@ -114,6 +117,21 @@ def check_reference_model(mpr: Path, res: Results) -> None:
             "nie znaleziono: " + ", ".join(miss_a) if miss_a else "")
 
 
+def run_integrity(mpr: Path, out: Path, res: Results) -> None:
+    """Podstawowa kontrola projektu: czysty Python, bez mx.exe."""
+    result = PyChecker().check(mpr)
+    result.save(out)
+    codes = sorted(set(result.codes("MXG")))
+    if result.returncode == 0:
+        res.add(OK, "kontrola spojnosci (Python)", f"0 problemow, {result.duration_s} s")
+    else:
+        # Na projekcie prosto ze Studio Pro kazdy problem oznacza, ze nasza regula jest
+        # zbyt ostra albo hipoteza o formacie nietrafiona - to informacja, nie wina projektu.
+        res.add(WARN, "kontrola spojnosci (Python)",
+                f"{result.error_count()} problemow na nietknietym projekcie, kody: "
+                f"{', '.join(codes)}; szczegoly: {out.name}")
+
+
 def run_explore(mpr: Path, out: Path, res: Results) -> None:
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
@@ -132,7 +150,7 @@ def run_explore(mpr: Path, out: Path, res: Results) -> None:
 def make_checker(mx_path: Path | None, res: Results) -> tuple[MxChecker | None, str]:
     mx_exe = mx_path or find_mx_exe()
     if mx_exe is None or not Path(mx_exe).is_file():
-        res.add(FAIL, "mx.exe", "nie znaleziono; podaj --mx SCIEZKA albo ustaw MX_EXE")
+        res.add(INFO, "mx.exe", "nie znaleziono (opcjonalny; mozna podac --mx SCIEZKA)")
         return None, ""
     install = Path(mx_exe).resolve().parent.parent.name
     res.add(OK if install.startswith("10.24") else WARN, "mx.exe znaleziony",
@@ -147,7 +165,8 @@ def run_mx(mpr: Path, checker: MxChecker, install: str, out_dir: Path, res: Resu
         help_text += [f"$ mx {' '.join(args)}   (kod wyjscia: {r.returncode})",
                       r.launch_error, r.stdout, r.stderr, ""]
         if not r.launched:
-            res.add(FAIL, "uruchomienie mx.exe", r.launch_error + "  (AppLocker?)")
+            res.add(INFO, "mx.exe zablokowany", f"{r.launch_error}  - zgodnie z oczekiwaniem "
+                    "(AppLocker); kontrola projektu odbywa sie w Pythonie")
             break
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "mx_help.txt").write_text("\n".join(help_text), encoding="utf-8")
@@ -172,7 +191,7 @@ def run_mx(mpr: Path, checker: MxChecker, install: str, out_dir: Path, res: Resu
         dump.save(out_dir / "dump_mpr_failed.json")
         res.add(WARN, "mx dump-mpr", f"kod wyjscia {dump.returncode}; szczegoly w dump_mpr_failed.json")
     if not result.launched:
-        res.add(FAIL, "mx check", result.launch_error)
+        res.add(INFO, "mx check", f"nie wystartowal: {result.launch_error}")
         return
     res.add(OK, "mx check uruchomiony na kopii",
             f"kod wyjscia {result.returncode}, {result.duration_s} s, "
@@ -217,8 +236,10 @@ def main(argv: list[str] | None = None, fixtures: Path | None = None,
     run_explore(mpr, fixtures / "explore_output.txt", res)
     check_reference_model(mpr, res)
 
+    run_integrity(mpr, fixtures / "integrity_baseline.json", res)
+
     if args.skip_mx:
-        res.add(WARN, "mx check", "pominiety (--skip-mx) - kryterium etapu 0 niespelnione")
+        res.add(INFO, "mx check", "pominiety (--skip-mx)")
     else:
         install = "(podstawiony w tescie)"
         if checker is None:
